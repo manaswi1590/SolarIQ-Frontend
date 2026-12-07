@@ -106,7 +106,7 @@ function optPredictionValue() {
   if (!optimizationState.prediction) return null;
   // Solar dataset AC_POWER is recorded in watts; consumer peak loads are entered in kW.
   const value = Number(optimizationState.prediction.predicted_ac_power);
-  return Number.isFinite(value) ? Math.max(0, value / 1000) : null;
+  return Number.isFinite(value) ? Math.max(0, value) : null;
 }
 
 // Load the ML forecast for the time currently chosen on the slider.
