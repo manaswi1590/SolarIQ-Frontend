@@ -251,6 +251,17 @@ function renderForecastingFromApi(root) {
 
       try {
         samplePrediction = await getSamplePrediction(plant);
+
+        // Store an explicitly requested prediction in TiDB.
+        // A storage failure must not hide a successful ML prediction.
+        try {
+          await persistForecastPrediction(plant, samplePrediction);
+        } catch (databaseError) {
+          console.warn(
+            "Prediction succeeded, but forecast history could not be saved:",
+            databaseError.message
+          );
+        }
       } catch (error) {
         samplePrediction = null;
         samplePredictionError =

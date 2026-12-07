@@ -57,3 +57,9 @@ function onRouteChange() {
 window.addEventListener("hashchange", onRouteChange);
 onRouteChange();
 loadForecasts();
+
+// Load the shared plant list from TiDB through the Database API.
+// The starter plant profiles remain visible if the database is temporarily unavailable.
+loadDatabasePlants().catch(function (error) {
+  console.error("Could not load plants from SolarIQ Database API:", error);
+});

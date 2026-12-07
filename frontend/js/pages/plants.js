@@ -106,6 +106,8 @@ function renderPlantManagement(root) {
       '<div class="plant-actions">' +
         '<button class="button button-outline button-small" data-edit="' +
           esc(p.id) + '">Edit plant</button>' +
+        '<button class="button button-outline button-small" data-delete="' +
+          esc(p.id) + '">Delete plant</button>' +
       "</div>"
     );
   }
@@ -148,6 +150,14 @@ function renderPlantManagement(root) {
     editButtons[e].addEventListener("click", function () {
       plantFormId = this.getAttribute("data-edit");
       navigate("/plants/edit");
+    });
+  }
+
+  // Delete plant from the shared database.
+  let deleteButtons = $$("[data-delete]", root);
+  for (let d = 0; d < deleteButtons.length; d++) {
+    deleteButtons[d].addEventListener("click", function () {
+      deletePlant(this.getAttribute("data-delete"));
     });
   }
 

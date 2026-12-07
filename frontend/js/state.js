@@ -110,35 +110,79 @@ function navigate(path) {
 
 async function savePlant(data) {
   const existing = data.id ? findById(state.plants, data.id) : null;
-  const backendId = existing && existing.backendId ? Number(existing.backendId) :
-    (data.id && String(data.id).indexOf("plant-db-") === 0 ? Number(String(data.id).slice(9)) : null);
+  const backendId = existing && existing.backendId
+    ? Number(existing.backendId)
+    : (data.id && String(data.id).indexOf("plant-db-") === 0
+        ? Number(String(data.id).slice(9))
+        : null);
+
   const payload = {
     name: data.name,
     location: data.location,
-    capacity_mw: data.capacity === "" || data.capacity == null ? null : Number(data.capacity) / 1000,
+    capacity_mw: data.capacity === "" || data.capacity == null
+      ? null : Number(data.capacity) / 1000,
     commissioning_date: data.commissioningDate || null,
-    inverter_count: data.inverterCount === "" || data.inverterCount == null ? null : Number(data.inverterCount),
-    panel_count: data.panelCount === "" || data.panelCount == null ? null : Number(data.panelCount),
-    tilt_angle: data.tiltAngle === "" || data.tiltAngle == null ? null : Number(data.tiltAngle),
-    azimuth_angle: data.azimuthAngle === "" || data.azimuthAngle == null ? null : Number(data.azimuthAngle)
+    inverter_count: data.inverterCount === "" || data.inverterCount == null
+      ? null : Number(data.inverterCount),
+    panel_count: data.panelCount === "" || data.panelCount == null
+      ? null : Number(data.panelCount),
+    tilt_angle: data.tiltAngle === "" || data.tiltAngle == null
+      ? null : Number(data.tiltAngle),
+    azimuth_angle: data.azimuthAngle === "" || data.azimuthAngle == null
+      ? null : Number(data.azimuthAngle)
   };
 
   try {
     const saved = backendId
-      ? await apiSend("/api/plants/" + encodeURIComponent(backendId), "PUT", payload)
-      : await apiSend("/api/plants", "POST", payload);
+      ? await apiSend("/plants/" + encodeURIComponent(backendId), "PATCH", payload)
+      : await apiSend("/plants", "POST", payload);
+
     const mapped = mapBackendPlant(saved);
-    mapped.consumers = data.consumers || [];
+    // Consumer profiles are currently browser-session data; the provided
+    // database schema has no consumer table.
+    mapped.consumers = data.consumers || (existing && existing.consumers) || [];
+
     const next = (state.plants || []).filter(function (plant) {
-      return Number(plant.backendId) !== Number(saved.id);
+      return Number(plant.backendId) !== Number(mapped.backendId);
     });
     next.push(mapped);
+
     setPlants(next, false);
     state.selectedPlantId = mapped.id;
     navigate("/plants");
     if (typeof renderApp === "function") renderApp();
   } catch (error) {
-    window.alert("Could not save plant to MySQL: " + error.message);
+    window.alert("Could not save plant to SolarIQ Database: " + error.message);
+  }
+}
+
+
+// Delete a plant from TiDB and refresh the visible plant list.
+async function deletePlant(plantId) {
+  const plant = findById(state.plants, plantId);
+  if (!plant || !plant.backendId) {
+    window.alert("This plant is not linked to a database record.");
+    return;
+  }
+
+  const confirmed = window.confirm(
+    'Delete "' + plant.name + '" from the shared SolarIQ database? ' +
+    "This cannot be undone."
+  );
+  if (!confirmed) return;
+
+  try {
+    await apiSend("/plants/" + encodeURIComponent(plant.backendId), "DELETE");
+    const remaining = state.plants.filter(function (item) {
+      return Number(item.backendId) !== Number(plant.backendId);
+    });
+    setPlants(remaining, false);
+    if (state.selectedPlantId === plantId) {
+      state.selectedPlantId = remaining.length ? remaining[0].id : "";
+    }
+    renderApp();
+  } catch (error) {
+    window.alert("Could not delete plant: " + error.message);
   }
 }
 
