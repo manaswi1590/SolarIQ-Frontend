@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SolarIQ – ML Integrated Solar Plant Dashboard</title>
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <div class="app-frame">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="main-area">
+          <header class="top-header" id="header"></header>
+          <div id="page"></div>
+        </main>
+      </div>
+    </div>
+
+    <!-- Plain scripts, loaded in this order (each file uses things from the files above it) -->
+    <script src="js/helpers.js"></script>
+    <script src="js/icons.js"></script>
+    <script src="js/data.js"></script>
+    <script src="js/sim.js"></script>
+    <script src="js/csv.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/charts.js"></script>
+    <script src="js/state.js"></script>
+    <script src="js/components.js"></script>
+    <script src="js/pages/dashboard.js"></script>
+    <script src="js/pages/forecasting.js"></script>
+    <script src="js/pages/health.js"></script>
+    <script src="js/pages/optimization.js"></script>
+    <script src="js/pages/plants.js"></script>
+    <script src="js/pages/plantform.js"></script>
+    <script src="js/app.js"></script>
+  </body>
+</html>
