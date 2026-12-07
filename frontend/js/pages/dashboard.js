@@ -5,6 +5,7 @@ let dashboardData = {
   predictions: {},
   readings: {},
   errors: {},
+  readingErrors: {},
   loading: false
 };
 
@@ -113,9 +114,8 @@ async function loadDashboardStatus() {
 }
 
 
-// Load predictions from the deployed ML API.
-// Historical readings are SQL data and are intentionally not requested from
-// the ML API. This package contains the SQL schema but no deployed SQL API.
+// Load forecasts from the ML API and historical generation readings
+// from the separate SolarIQ Database API.
 async function loadDashboardData() {
   if (dashboardData.loading) return;
 
@@ -126,6 +126,7 @@ async function loadDashboardData() {
   dashboardData.predictions = {};
   dashboardData.readings = {};
   dashboardData.errors = {};
+  dashboardData.readingErrors = {};
 
   if (typeof renderApp === "function" && currentPath === "/dashboard") {
     renderApp();
@@ -139,23 +140,38 @@ async function loadDashboardData() {
   await Promise.all(plants.map(async plant => {
     const id = getBackendPlantId(plant);
 
-    try {
-      const result = await getPredictionAtTime(plant, targetMinutes, forecastTarget);
-      dashboardData.predictions[id] = result
-        ? {
-            ...result,
-            dashboard_target_timestamp: forecastTarget.toISOString(),
-            dashboard_target_local: forecastTarget.toLocaleString("en-IN")
-          }
-        : null;
-    } catch (error) {
-      dashboardData.predictions[id] = null;
-      dashboardData.errors[id] = error.message;
-    }
+    // Forecasts continue to come from the existing Random Forest ML API.
+    const forecastRequest = (async function () {
+      try {
+        const result = await getPredictionAtTime(plant, targetMinutes, forecastTarget);
+        dashboardData.predictions[id] = result
+          ? {
+              ...result,
+              dashboard_target_timestamp: forecastTarget.toISOString(),
+              dashboard_target_local: forecastTarget.toLocaleString("en-IN")
+            }
+          : null;
+      } catch (error) {
+        dashboardData.predictions[id] = null;
+        dashboardData.errors[id] = error.message;
+      }
+    })();
 
-    // No fabricated or interpolated readings: historical energy remains empty
-    // until a hosted SQL API is connected to generation_records.
-    dashboardData.readings[id] = null;
+    // Historical readings come from TiDB through the Database API.
+    const readingsRequest = (async function () {
+      try {
+        const records = await loadGenerationRecords(id, 5000);
+        dashboardData.readings[id] = Array.isArray(records) ? records : [];
+        if (!Array.isArray(records)) {
+          dashboardData.readingErrors[id] = "The Database API returned an unexpected response.";
+        }
+      } catch (error) {
+        dashboardData.readings[id] = [];
+        dashboardData.readingErrors[id] = error.message;
+      }
+    })();
+
+    await Promise.all([forecastRequest, readingsRequest]);
   }));
 
   dashboardData.loading = false;
@@ -431,7 +447,9 @@ function renderDashboard(root) {
             <p class="dash-muted">
               ${dashboardData.loading
                 ? "Loading readings..."
-                : "Historical readings will appear when the SQL database API is connected."}
+                : (dashboardData.readingErrors[id]
+                    ? "Could not load historical readings: " + esc(dashboardData.readingErrors[id])
+                    : "No historical generation records are available for this plant.")}
             </p>
           `}
         </div>
@@ -501,7 +519,7 @@ function renderDashboard(root) {
 
       <p class="dashboard-source-note">
         Forecasts show the next 15-minute model estimate for each plant.
-        These are model estimates, not live sensor readings. Historical energy needs the SQL API.
+        These are model estimates, not live sensor readings. Historical graphs use stored generation records from the database (dataset period: May–June 2020).
       </p>
 
     </div>
