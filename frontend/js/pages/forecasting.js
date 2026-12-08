@@ -1,70 +1,164 @@
 
-// SolarIQ Forecasting Page
+// ============================================================
+// SOLARIQ FORECASTING PAGE
+// Uses the deployed time-based Random Forest prediction API.
+// ============================================================
 
-let samplePrediction = null;
-let samplePredictionError = "";
-let samplePredictionLoading = false;
+let timePrediction = null;
+let timePredictionError = "";
+let timePredictionLoading = false;
+
+let selectedForecastDate = "";
+let selectedForecastTime = "";
+
+// ============================================================
+// INITIALIZATION
+// ============================================================
 
 function initForecasting() {
-  samplePrediction = null;
-  samplePredictionError = "";
-  samplePredictionLoading = false;
+  timePrediction = null;
+  timePredictionError = "";
+  timePredictionLoading = false;
+
+  selectedForecastDate = "";
+  selectedForecastTime = "";
 }
+
+function getLocalDateString(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+// Select the next available 15-minute interval.
+function getNextQuarterHour() {
+  const now = new Date();
+
+  let minutes = now.getHours() * 60 + now.getMinutes();
+  minutes = Math.ceil(minutes / 15) * 15;
+
+  if (minutes >= 1440) {
+    return "00:00";
+  }
+
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+
+  return (
+    String(hours).padStart(2, "0") +
+    ":" +
+    String(remainingMinutes).padStart(2, "0")
+  );
+}
+
+function ensureForecastDefaults() {
+  if (!selectedForecastDate) {
+    selectedForecastDate = getLocalDateString();
+  }
+
+  if (!selectedForecastTime) {
+    selectedForecastTime = getNextQuarterHour();
+  }
+}
+
+// ============================================================
+// FORMATTING
+// ============================================================
 
 function forecastingValue(value, digits = 2) {
   const number = Number(value);
 
-  return value === null || value === undefined || value === "" ||
+  return value === null ||
+    value === undefined ||
+    value === "" ||
     !Number.isFinite(number)
-    ? "Not available"
-    : number.toFixed(digits);
+      ? "Not available"
+      : number.toFixed(digits);
 }
 
+// ============================================================
+// DATE AND TIME OPTIONS
+// ============================================================
 
-// Convert predicted AC power (W) into energy for 15 minutes (kWh).
-function forecastingEnergy(prediction) {
-  const power = Number(prediction.predicted_ac_power);
-  const unit = String(
-    prediction.units || prediction.power_unit || ""
-  ).toLowerCase();
+function renderForecastTimeOptions() {
+  let options = "";
 
-  if (!Number.isFinite(power)) return null;
+  for (let minutes = 0; minutes < 1440; minutes += 15) {
+    const hours = Math.floor(minutes / 60);
+    const mins = minutes % 60;
 
-  if (unit.includes("kw")) return power * 0.25;
-  if (unit.includes("w")) return power / 4000;
+    const time =
+      String(hours).padStart(2, "0") +
+      ":" +
+      String(mins).padStart(2, "0");
 
-  return null;
-}
-
-
-// Display prediction result.
-function renderSamplePrediction() {
-  if (samplePredictionLoading) {
-    return '<p class="muted">Predicting...</p>';
+    options +=
+      '<option value="' + time + '"' +
+      (time === selectedForecastTime ? " selected" : "") +
+      ">" + time + "</option>";
   }
 
-  if (samplePredictionError) {
+  return options;
+}
+
+// ============================================================
+// PREDICTION RESULT
+// ============================================================
+
+function renderTimePrediction() {
+  if (timePredictionLoading) {
+    return '<p class="muted">Generating time-based prediction...</p>';
+  }
+
+  if (timePredictionError) {
     return '<p class="error-text">' +
-      esc(samplePredictionError) + '</p>';
+      esc(timePredictionError) +
+      "</p>";
   }
 
-  if (!samplePrediction) {
-    return '<p class="muted">Click the prediction button.</p>';
+  if (!timePrediction) {
+    return '<p class="muted">Select a date and time, then run the prediction.</p>';
   }
 
-  const energy = forecastingEnergy(samplePrediction);
+  const power = Number(timePrediction.predicted_ac_power);
+
+  if (!Number.isFinite(power)) {
+    return '<p class="error-text">The API returned an invalid prediction.</p>';
+  }
+
+  const timestamp =
+    timePrediction.forecast_timestamp || "Not available";
+
+  const units =
+    timePrediction.units || "Dataset AC_POWER units";
 
   return `
     <div class="sample-result">
       <div class="sample-result-value">
-        ${energy === null ? "—" : energy.toFixed(2)}
+        ${forecastingValue(power)}
       </div>
+
+      <p class="muted small">
+        Predicted AC Power (${esc(String(units))})
+      </p>
+
+      <p class="muted small">
+        Forecast timestamp: ${esc(String(timestamp))}
+      </p>
+
+      <p class="muted small">
+        Model: ${esc(String(timePrediction.model || "Random Forest"))}
+      </p>
     </div>
   `;
 }
 
+// ============================================================
+// MODEL COMPARISON
+// ============================================================
 
-// Existing model comparison.
 function renderModelComparison() {
   const comparison = [
     { name: "Linear Regression", mae: 1320.18, rmse: 2138.43, r2: 0.9039 },
@@ -104,8 +198,10 @@ function renderModelComparison() {
     '</p>';
 }
 
+// ============================================================
+// MAIN FORECASTING PAGE
+// ============================================================
 
-// Main forecasting page.
 function renderForecastingFromApi(root) {
   const plant = getSelectedPlant();
 
@@ -118,14 +214,17 @@ function renderForecastingFromApi(root) {
     return;
   }
 
+  ensureForecastDefaults();
+
   const metrics = getPlantMetrics(plant);
 
-  const modelName = apiData.modelInfo &&
-    apiData.modelInfo.model
+  const modelName =
+    apiData.modelInfo && apiData.modelInfo.model
       ? apiData.modelInfo.model
       : "Random Forest";
 
-  const horizon = apiData.modelInfo &&
+  const horizon =
+    apiData.modelInfo &&
     apiData.modelInfo.forecast_horizon_minutes
       ? apiData.modelInfo.forecast_horizon_minutes
       : 15;
@@ -174,16 +273,34 @@ function renderForecastingFromApi(root) {
   }
 
   const predictionPanel =
-    '<div id="sample-prediction-result" class="sample-prediction-result">' +
-      renderSamplePrediction() +
+    '<div class="grid cols-2">' +
+
+      '<div>' +
+        '<label for="forecast-date">Select date</label>' +
+        '<input type="date" id="forecast-date" value="' +
+          esc(selectedForecastDate) +
+        '">' +
+      '</div>' +
+
+      '<div>' +
+        '<label for="forecast-time">Select time (15-minute interval)</label>' +
+        '<select id="forecast-time">' +
+          renderForecastTimeOptions() +
+        '</select>' +
+      '</div>' +
+
     '</div>' +
 
-    '<button class="solar-predict-btn" id="run-sample-prediction" type="button" ' +
-      (samplePredictionLoading ? 'disabled aria-busy="true"' : '') +
+    '<div id="sample-prediction-result" class="sample-prediction-result">' +
+      renderTimePrediction() +
+    '</div>' +
+
+    '<button class="solar-predict-btn" id="run-time-prediction" type="button" ' +
+      (timePredictionLoading ? 'disabled aria-busy="true"' : '') +
     '>' +
       '<span class="solar-predict-icon">☀</span>' +
       '<span>' +
-        (samplePredictionLoading
+        (timePredictionLoading
           ? "Generating prediction..."
           : "Run 15-minute prediction") +
       '</span>' +
@@ -191,7 +308,8 @@ function renderForecastingFromApi(root) {
     '</button>' +
 
     '<p class="muted small sample-source-note">' +
-      'Uses historical plant readings to estimate the next 15-minute interval.' +
+      'Uses historical time-aligned plant readings to estimate the selected 15-minute interval. ' +
+      'These are not live sensor measurements.' +
     '</p>';
 
   const modelPanel =
@@ -234,48 +352,126 @@ function renderForecastingFromApi(root) {
       panel("Model comparison", "", renderModelComparison()) +
 
       '<p class="muted small forecasting-footnote">' +
-        'Predicted energy is calculated from predicted AC power over 15 minutes. ' +
-        'It is an estimate, not a measured energy reading.' +
+        'The API returns predicted AC power. Energy conversion is not shown because ' +
+        'the current API response does not identify whether its dataset power units are W or kW.' +
       '</p>' +
 
     '</div>';
 
-  const button = root.querySelector("#run-sample-prediction");
+  // ==========================================================
+  // DATE AND TIME INPUTS
+  // ==========================================================
+
+  const dateInput = root.querySelector("#forecast-date");
+  const timeInput = root.querySelector("#forecast-time");
+
+  if (dateInput) {
+    dateInput.addEventListener("change", function () {
+      selectedForecastDate = dateInput.value;
+    });
+  }
+
+  if (timeInput) {
+    timeInput.addEventListener("change", function () {
+      selectedForecastTime = timeInput.value;
+    });
+  }
+
+  // ==========================================================
+  // RUN TIME-BASED PREDICTION
+  // ==========================================================
+
+  const button = root.querySelector("#run-time-prediction");
 
   if (button) {
     button.addEventListener("click", async function () {
-      samplePredictionLoading = true;
-      samplePredictionError = "";
+
+      const dateValue = dateInput ? dateInput.value : "";
+      const timeValue = timeInput ? timeInput.value : "";
+
+      if (!dateValue || !timeValue) {
+        timePredictionError = "Please select both a date and time.";
+        renderForecastingFromApi(root);
+        return;
+      }
+
+      selectedForecastDate = dateValue;
+      selectedForecastTime = timeValue;
+
+      const parts = timeValue.split(":");
+      const hours = Number(parts[0]);
+      const minutesPart = Number(parts[1]);
+
+      const totalMinutes = hours * 60 + minutesPart;
+
+      if (
+        !Number.isInteger(totalMinutes) ||
+        totalMinutes < 0 ||
+        totalMinutes > 1425 ||
+        totalMinutes % 15 !== 0
+      ) {
+        timePredictionError =
+          "Please select a valid 15-minute interval.";
+        renderForecastingFromApi(root);
+        return;
+      }
+
+      timePredictionLoading = true;
+      timePredictionError = "";
+      timePrediction = null;
 
       renderForecastingFromApi(root);
 
       try {
-        samplePrediction = await getSamplePrediction(plant);
+        // Call the UPDATED time-based prediction endpoint.
+        const requestedDate = new Date(
+          dateValue + "T00:00:00"
+        );
 
-        // Store an explicitly requested prediction in TiDB.
-        // A storage failure must not hide a successful ML prediction.
+        timePrediction = await getPredictionAtTime(
+          plant,
+          totalMinutes,
+          requestedDate
+        );
+
+        if (
+          !timePrediction ||
+          !Number.isFinite(Number(timePrediction.predicted_ac_power))
+        ) {
+          throw new Error("The API did not return a valid AC power prediction.");
+        }
+
+        // Save successful prediction to TiDB.
+        // A database failure must not hide a successful ML prediction.
         try {
-          await persistForecastPrediction(plant, samplePrediction);
+          await persistForecastPrediction(
+            plant,
+            timePrediction
+          );
         } catch (databaseError) {
           console.warn(
             "Prediction succeeded, but forecast history could not be saved:",
             databaseError.message
           );
         }
+
       } catch (error) {
-        samplePrediction = null;
-        samplePredictionError =
+        timePrediction = null;
+        timePredictionError =
           "Prediction could not be loaded: " + error.message;
       }
 
-      samplePredictionLoading = false;
+      timePredictionLoading = false;
+
       renderForecastingFromApi(root);
     });
   }
 }
 
+// ============================================================
+// FORECASTING PAGE CONNECTION STATE
+// ============================================================
 
-// Forecasting page connection state.
 function renderForecasting(root) {
   if (apiConnection.status === "connecting") {
     root.innerHTML =
@@ -300,7 +496,9 @@ function renderForecasting(root) {
 
     const retry = root.querySelector("#retry-forecasting-api");
 
-    if (retry) retry.addEventListener("click", loadForecasts);
+    if (retry) {
+      retry.addEventListener("click", loadForecasts);
+    }
 
     return;
   }
