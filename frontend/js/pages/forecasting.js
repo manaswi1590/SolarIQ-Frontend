@@ -128,8 +128,10 @@ function renderTimePrediction() {
     return '<p class="error-text">The API returned an invalid prediction.</p>';
   }
 
-  const timestamp =
-    timePrediction.forecast_timestamp || "Not available";
+ const timestamp =
+  timePrediction.target_date && timePrediction.target_time
+    ? timePrediction.target_date + " " + timePrediction.target_time
+    : "Not available";
 
   const units =
     timePrediction.units || "Dataset AC_POWER units";
@@ -145,7 +147,7 @@ function renderTimePrediction() {
       </p>
 
       <p class="muted small">
-        Forecast timestamp: ${esc(String(timestamp))}
+       Selected forecast time: ${esc(String(timestamp))}
       </p>
 
       <p class="muted small">
